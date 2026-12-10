@@ -146,5 +146,46 @@ def webhook_received():
     return jsonify({'status': 'success'})
 
 
+# --- Demo chat box (added for the LogRite AI Warden demo) -----------------------
+# The question goes to the AI through LogRite's relay, never straight to the AI.
+# The relay checks it first and blocks card data (HTTP 403).
+import urllib.request
+import urllib.error
+
+
+@app.route('/chat', methods=['POST'])
+def chat():
+    question = (request.get_json(silent=True) or {}).get('question', '').strip()
+    if not question:
+        return jsonify({'error': 'Please type a question.'}), 400
+    body = json.dumps({
+        'model': os.getenv('WARDEN_MODEL'),
+        'max_tokens': 400,
+        'reasoning_effort': 'low',
+        'messages': [
+            {'role': 'system', 'content': 'You are the helpful assistant of a small online shop. Answer in at most three short sentences.'},
+            {'role': 'user', 'content': question},
+        ],
+    }).encode()
+    req = urllib.request.Request(
+        os.getenv('WARDEN_BASE_URL', '').rstrip('/') + '/chat/completions',
+        data=body,
+        headers={'Authorization': 'Bearer ' + os.getenv('WARDEN_RELAY_KEY', ''), 'Content-Type': 'application/json',
+                 'User-Agent': 'pci-demo-shop/1.0'},  # Cloudflare in front of the relay refuses Python's default name (error 1010)
+    )
+    try:
+        with urllib.request.urlopen(req, timeout=60) as resp:
+            data = json.loads(resp.read())
+        answer = data['choices'][0]['message'].get('content') or '(no answer)'
+        return jsonify({'answer': answer})
+    except urllib.error.HTTPError as e:
+        detail = e.read().decode(errors='replace')[:500]
+        if e.code == 403 and 'warden_blocked' in detail:
+            # A real AI Warden block: log it as an audit line too, without the question itself.
+            logger.warning("PCI-AUDIT chat request blocked by LogRite AI Warden source=%s detail=%s", request.remote_addr, detail)
+            return jsonify({'blocked': True, 'detail': detail}), 403
+        return jsonify({'error': 'AI request failed (HTTP %d)' % e.code, 'detail': detail}), 502
+
+
 if __name__ == '__main__':
     app.run(port=4242, debug=True)

@@ -1,0 +1,24 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Shop assistant</title>
+    <link rel="stylesheet" href="css/base.css" />
+    <style>
+      textarea { width: 100%; min-height: 90px; font: inherit; padding: 8px; box-sizing: border-box; }
+      #reply { white-space: pre-wrap; margin-top: 16px; padding: 12px; border-radius: 6px; background: #f6f8fa; }
+      #reply.blocked { background: #fdecea; color: #8a1c13; }
+    </style>
+  </head>
+  <body>
+    <main>
+      <a href="/">home</a>
+      <h1>Ask our assistant</h1>
+      <p>Your question goes to the AI through LogRite AI Warden, which blocks card details.</p>
+      <textarea id="question" placeholder="Type a question..."></textarea>
+      <button id="ask">Ask</button>
+      <div id="reply" hidden></div>
+    </main>
+    <script src="/chat.js" defer></script>
+  </body>
+</html>
