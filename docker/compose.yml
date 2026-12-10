@@ -1,0 +1,13 @@
+# Start: docker compose -f docker/compose.yml -p pci-demo up -d --build    Stop: docker compose -f docker/compose.yml -p pci-demo down
+services:
+  shop:
+    build:
+      context: ..
+      dockerfile: docker/Dockerfile
+    env_file: ../.env                    # Stripe test key, never committed
+    ports:
+      - "127.0.0.1:4242:4242"            # only this computer can open it
+    read_only: true
+    tmpfs: [/tmp]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
