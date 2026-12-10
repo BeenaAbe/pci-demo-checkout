@@ -13,6 +13,7 @@ import logging
 
 from flask import Flask, render_template, jsonify, request, send_from_directory, redirect
 from dotenv import load_dotenv, find_dotenv
+from orders_repository import OrdersRepository
 
 # Standard Python logging (added for the LogRite demo; no log statements yet).
 logging.basicConfig(level=logging.INFO, format='%(asctime)s %(levelname)s %(name)s %(message)s')
@@ -46,6 +47,8 @@ static_dir = str(os.path.abspath(os.path.join(
 app = Flask(__name__, static_folder=static_dir,
             static_url_path="", template_folder=static_dir)
 
+orders = OrdersRepository()
+
 
 @app.route('/', methods=['GET'])
 def get_example():
@@ -56,7 +59,30 @@ def get_example():
 def get_checkout_session():
     id = request.args.get('sessionId')
     checkout_session = stripe.checkout.Session.retrieve(id)
+    # Save the order once Stripe says it is paid (demo: no webhook needed locally)
+    if checkout_session.get('payment_status') == 'paid':
+        orders.save_order(checkout_session)
     return jsonify(checkout_session)
+
+
+# Orders admin (added for the LogRite demo)
+@app.route('/orders', methods=['GET'])
+def list_orders():
+    return jsonify(orders.list_orders())
+
+
+@app.route('/orders/<session_id>', methods=['GET'])
+def get_order(session_id):
+    order = orders.get_order(session_id)
+    if order is None:
+        return jsonify(error='not found'), 404
+    return jsonify(order)
+
+
+@app.route('/orders/<session_id>', methods=['DELETE'])
+def delete_order(session_id):
+    orders.delete_order(session_id)
+    return jsonify(status='deleted')
 
 
 @app.route('/create-checkout-session', methods=['POST'])
