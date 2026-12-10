@@ -9,9 +9,14 @@ Python 3.6 or newer required.
 import stripe
 import json
 import os
+import logging
 
 from flask import Flask, render_template, jsonify, request, send_from_directory, redirect
 from dotenv import load_dotenv, find_dotenv
+
+# Standard Python logging (added for the LogRite demo; no log statements yet).
+logging.basicConfig(level=logging.INFO, format='%(asctime)s %(levelname)s %(name)s %(message)s')
+logger = logging.getLogger(__name__)
 
 # Setup Stripe python client library.
 load_dotenv(find_dotenv())
