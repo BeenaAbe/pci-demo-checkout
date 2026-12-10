@@ -7,6 +7,10 @@ services:
     env_file: ../.env                    # Stripe test key, never committed
     ports:
       - "127.0.0.1:4242:4242"            # only this computer can open it
+    environment:
+      LOG_FILE: /app/logs/shop.log       # the shop writes its logs here
+    volumes:
+      - ../logs:/app/logs                # the ONLY Mac folder the box can see: PCI-demo/pci-demo-checkout/logs
     read_only: true
     tmpfs: [/tmp]
     cap_drop: [ALL]

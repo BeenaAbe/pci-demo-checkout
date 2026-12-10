@@ -9,6 +9,12 @@ from dotenv import load_dotenv, find_dotenv
 from stripe import PaymentIntent
 import logging
 logger = logging.getLogger(__name__)
+# Added in review: show INFO and above (Python shows only WARNING and above by default),
+# on screen and, if LOG_FILE is set, in a file the LogRite collector can read.
+_log_handlers = [logging.StreamHandler()]
+if os.getenv('LOG_FILE'):
+    _log_handlers.append(logging.FileHandler(os.getenv('LOG_FILE')))
+logging.basicConfig(level=logging.INFO, format='%(asctime)s %(levelname)s %(name)s %(message)s', handlers=_log_handlers)
 
 load_dotenv(find_dotenv())
 calcuateTax = False
@@ -98,13 +104,13 @@ def create_payment():
             )
 
         # Send PaymentIntent details to the front end.
+        logger.info("PCI-AUDIT [PCI-DSS 4.0.1 Req. 10.2.1.1] action=record.write outcome=success source=%s op=create_payment", request.remote_addr, extra={"event.action": "record.write", "event.category": "database", "event.outcome": "success", "source.ip": request.remote_addr, "compliance.controls": ["LC-EVT-SENSITIVE-WRITE"]})
         return jsonify({'clientSecret': intent.client_secret})
     except stripe.error.StripeError as e:
         logger.info("PCI-AUDIT [PCI-DSS 4.0.1 Req. 10.2.1.1] action=record.write outcome=failure source=%s op=create_payment reason=StripeError", request.remote_addr, extra={"event.action": "record.write", "event.category": "database", "event.outcome": "failure", "source.ip": request.remote_addr, "compliance.controls": ["LC-EVT-SENSITIVE-WRITE"]})
         return jsonify({'error': {'message': str(e)}}), 400
     except Exception as e:
         logger.info("PCI-AUDIT [PCI-DSS 4.0.1 Req. 10.2.1.1] action=record.write outcome=failure source=%s op=create_payment reason=Exception", request.remote_addr, extra={"event.action": "record.write", "event.category": "database", "event.outcome": "failure", "source.ip": request.remote_addr, "compliance.controls": ["LC-EVT-SENSITIVE-WRITE"]})
-        logger.info("PCI-AUDIT [PCI-DSS 4.0.1 Req. 10.2.1.1] action=record.write outcome=success source=%s op=create_payment", request.remote_addr, extra={"event.action": "record.write", "event.category": "database", "event.outcome": "success", "source.ip": request.remote_addr, "compliance.controls": ["LC-EVT-SENSITIVE-WRITE"]})
         return jsonify({'error': {'message': str(e)}}), 400
 
 
