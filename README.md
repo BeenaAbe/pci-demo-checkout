@@ -5,7 +5,7 @@ A small demo shop used to show LogRite's PCI DSS checks on real code.
 The shop code is taken unchanged from Stripe's public sample
 [stripe-samples/accept-a-payment](https://github.com/stripe-samples/accept-a-payment)
 (folder `prebuilt-checkout-page`, Python server and HTML client), MIT licence, copyright Stripe, Inc.
-See `LICENSE`. Added: the Docker files, this README, and a standard Python logger setup in `server/server.py` (no log statements).
+See `LICENSE`. Added: the Docker files, this README, and a standard Python logger setup in `server/server.py` (no log statements), and `success.js` moved inline into `success.html` (same behaviour).
 
 How it works: the shop shows a Buy button, sends the customer to Stripe's hosted checkout page,
 and shows a success page afterwards. Card details are typed on Stripe's page, never in this app.
