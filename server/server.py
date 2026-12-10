@@ -1,113 +1,106 @@
 #! /usr/bin/env python3.8
-
-"""
-server.py
-Stripe Sample.
-Python 3.6 or newer required.
-"""
-
 import stripe
 import json
 import os
-import logging
 
-from flask import Flask, render_template, jsonify, request, send_from_directory, redirect
+from flask import Flask, render_template, jsonify, request, send_from_directory
 from dotenv import load_dotenv, find_dotenv
-from orders_repository import OrdersRepository
 
-# Standard Python logging (added for the LogRite demo; no log statements yet).
-logging.basicConfig(level=logging.INFO, format='%(asctime)s %(levelname)s %(name)s %(message)s')
-logger = logging.getLogger(__name__)
+from stripe import PaymentIntent
 
-# Setup Stripe python client library.
 load_dotenv(find_dotenv())
-
-# Ensure environment variables are set.
-price = os.getenv('PRICE')
-if price is None or price == 'price_12345' or price == '':
-    print('You must set a Price ID in .env. Please see the README.')
-    exit(0)
+calcuateTax = False
 
 # For sample support and debugging, not required for production:
 stripe.set_app_info(
-    'stripe-samples/accept-a-payment/prebuilt-checkout-page',
-    version='0.0.1',
+    'stripe-samples/accept-a-payment/payment-element',
+    version='0.0.2',
     url='https://github.com/stripe-samples')
 
+stripe.api_version = '2023-10-16'
 # Don't put any keys in code. Use an environment variable (as shown
 # here) or secrets vault to supply keys to your integration.
 #
 # See https://docs.stripe.com/keys-best-practices and find your
 # keys at https://dashboard.stripe.com/apikeys.
 stripe.api_key = os.getenv('STRIPE_SECRET_KEY')
-stripe.api_version = '2020-08-27'
 
-static_dir = str(os.path.abspath(os.path.join(
-    __file__, "..", os.getenv("STATIC_DIR"))))
-app = Flask(__name__, static_folder=static_dir,
-            static_url_path="", template_folder=static_dir)
-
-orders = OrdersRepository()
-
+static_dir = str(os.path.abspath(os.path.join(__file__ , "..", os.getenv("STATIC_DIR"))))
+app = Flask(__name__, static_folder=static_dir, static_url_path="", template_folder=static_dir)
 
 @app.route('/', methods=['GET'])
-def get_example():
+def get_root():
     return render_template('index.html')
 
-# Fetch the Checkout Session to display the JSON result on the success page
-@app.route('/checkout-session', methods=['GET'])
-def get_checkout_session():
-    id = request.args.get('sessionId')
-    checkout_session = stripe.checkout.Session.retrieve(id)
-    # Save the order once Stripe says it is paid (demo: no webhook needed locally)
-    if checkout_session.get('payment_status') == 'paid':
-        orders.save_order(checkout_session)
-    return jsonify(checkout_session)
 
+@app.route('/config', methods=['GET'])
+def get_config():
+    return jsonify({'publishableKey': os.getenv('STRIPE_PUBLISHABLE_KEY')})
 
-# Orders admin (added for the LogRite demo)
-@app.route('/orders', methods=['GET'])
-def list_orders():
-    return jsonify(orders.list_orders())
+def calculate_tax(orderAmount: int, currency: str):
+    tax_calculation = stripe.tax.Calculation.create(
+        currency= currency,
+        customer_details={
+            "address": {
+                "line1": "10709 Cleary Blvd",
+                "city": "Plantation",
+                "state": "FL",
+                "postal_code": "33324",
+                "country": "US",
+            },
+            "address_source": "shipping",
+        },
+        line_items=[
+            {
+                "amount": orderAmount,  # Amount in cents
+                "reference": "ProductRef",
+                "tax_behavior": "exclusive",
+                "tax_code": "txcd_30011000"
+            }
+        ],
+        shipping_cost={"amount": 300}
+    )
 
+    return tax_calculation
 
-@app.route('/orders/<session_id>', methods=['GET'])
-def get_order(session_id):
-    order = orders.get_order(session_id)
-    if order is None:
-        return jsonify(error='not found'), 404
-    return jsonify(order)
-
-
-@app.route('/orders/<session_id>', methods=['DELETE'])
-def delete_order(session_id):
-    orders.delete_order(session_id)
-    return jsonify(status='deleted')
-
-
-@app.route('/create-checkout-session', methods=['POST'])
-def create_checkout_session():
-    domain_url = os.getenv('DOMAIN')
-
+@app.route('/create-payment-intent', methods=['GET'])
+def create_payment():
+    # Create a PaymentIntent with the amount, currency, and a payment method type.
+    #
+    # See the documentation [0] for the full list of supported parameters.
+    #
+    # [0] https://stripe.com/docs/api/payment_intents/create
     try:
-        # Create new Checkout Session for the order
-        # Other optional params include:
+        orderAmount = 1400
+        intent: PaymentIntent
 
-        # For full details see https:#stripe.com/docs/api/checkout/sessions/create
-        # ?session_id={CHECKOUT_SESSION_ID} means the redirect will have the session ID set as a query param
-        checkout_session = stripe.checkout.Session.create(
-            success_url=domain_url + '/success.html?session_id={CHECKOUT_SESSION_ID}',
-            cancel_url=domain_url + '/canceled.html',
-            mode='payment',
-            # automatic_tax={'enabled': True},
-            line_items=[{
-                'price': os.getenv('PRICE'),
-                'quantity': 1,
-            }]
-        )
-        return redirect(checkout_session.url, code=303)
+        if calcuateTax:
+            taxCalculation = calculate_tax(orderAmount, "usd")
+            intent: PaymentIntent = stripe.PaymentIntent.create(
+                amount=taxCalculation['amount_total'],
+                currency='usd',
+                automatic_payment_methods={
+                    'enabled': True,
+                },
+                metadata={
+                  'tax_calculation': taxCalculation['id']
+                }
+            )
+        else:
+            intent: PaymentIntent = stripe.PaymentIntent.create(
+                amount=orderAmount,
+                currency='usd',
+                automatic_payment_methods={
+                    'enabled': True,
+                }
+            )
+
+        # Send PaymentIntent details to the front end.
+        return jsonify({'clientSecret': intent.client_secret})
+    except stripe.error.StripeError as e:
+        return jsonify({'error': {'message': str(e)}}), 400
     except Exception as e:
-        return jsonify(error=str(e)), 403
+        return jsonify({'error': {'message': str(e)}}), 400
 
 
 @app.route('/webhook', methods=['POST'])
@@ -133,21 +126,14 @@ def webhook_received():
         event_type = request_data['type']
     data_object = data['object']
 
-    print('event ' + event_type)
-
-    if event_type == 'checkout.session.completed':
-        print('🔔 Payment succeeded!')
-        # Note: If you need access to the line items, for instance to
-        # automate fullfillment based on the the ID of the Price, you'll
-        # need to refetch the Checkout Session here, and expand the line items:
-        #
-        # session = stripe.checkout.Session.retrieve(
-        #     data['object']['id'], expand=['line_items'])
-        #
-        # line_items = session.line_items
-        #
-        # Read more about expand here: https://stripe.com/docs/expand
+    if event_type == 'payment_intent.succeeded':
+        print('💰 Payment received!')
+        # Fulfill any orders, e-mail receipts, etc
+        # To cancel the payment you will need to issue a Refund (https://stripe.com/docs/api/refunds)
+    elif event_type == 'payment_intent.payment_failed':
+        print('❌ Payment failed.')
     return jsonify({'status': 'success'})
+
 
 if __name__ == '__main__':
     app.run(port=4242, debug=True)
